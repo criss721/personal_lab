@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPass — Prefix + Segment Generator</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f5f0e8;
+            --paper: #faf7f2;
+            --ink: #1a1410;
+            --ink2: #3d3128;
+            --muted: #9b8e7e;
+            --accent: #c0392b;
+            --accent2: #2c3e50;
+            --accent3: #e67e22;
+            --border: #d4c9b8;
+            --shadow: rgba(26,20,16,0.12);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font-family: 'DM Sans', sans-serif;
+            min-height: 100vh;
+        }
+
+        /* Noise texture overlay */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0.6;
+        }
+
+        .wrap {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 48px 24px 80px;
+        }
+
+        /* Header */
+        header {
+            border-bottom: 3px solid var(--ink);
+            padding-bottom: 20px;
+            margin-bottom: 40px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .logo {
+            display: flex;
+            flex-direction: column;
+            gap: 0px;
+        }
+
+        .logo-eyebrow {
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+
+        .logo h1 {
+            font-family: 'Bebas Neue', cursive;
+            font-size: 64px;
+            line-height: 0.9;
+            color: var(--ink);
+            letter-spacing: 2px;
+        }
+
+        .logo h1 span {
+            color: var(--accent);
+        }
+
+        .header-right {
+            text-align: right;
+        }
+
+        .header-right p {
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            color: var(--muted);
+            line-height: 1.6;
+            max-width: 200px;
+        }
+
+        /* Section titles */
+        .sec-title {
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sec-title::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
+
+        /* Panel */
+        .panel {
+            background: var(--paper);
+            border: 1px solid var(--border);
+            border-radius: 2px;
+            padding: 28px;
+            margin-bottom: 20px;
+            box-shadow: 4px 4px 0 var(--shadow);
+        }
+
+        /* Prefix input */
+        .prefix-row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .field-label {
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--ink2);
+            white-space: nowrap;
+        }
+
+        .field-desc {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: 1;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        select {
+            font-family: 'Space Mono', monospace;
+            font-size: 15px;
+            color: var(--ink);
+            background: var(--bg);
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            padding: 10px 14px;
+            outline: none;
+            width: 100%;
+            transition: border-color 0.15s;
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        select:focus {
+            border-color: var(--accent);
+        }
+
+        /* Segment builder */
+        .segment-area {
+            margin-bottom: 20px;
+        }
+
+        .segment-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .segment-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            padding: 12px 16px;
+            background: var(--bg);
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            position: relative;
+            animation: slideIn 0.2s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .segment-num {
+            font-family: 'Bebas Neue', cursive;
+            font-size: 22px;
+            color: var(--accent);
+            width: 28px;
+            flex-shrink: 0;
+            line-height: 1;
+        }
+
+        .segment-row input[type="text"] {
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            flex: 1;
+            padding: 8px 12px;
+        }
+
+        .seg-type {
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 2px;
+            padding: 6px 10px;
+            flex-shrink: 0;
+            border-radius: 2px;
+        }
+
+        select.seg-type {
+            background: var(--paper);
+            min-width: 120px;
+            font-size: 11px;
+            padding: 8px 10px;
+        }
+
+        .btn-remove {
+            background: none;
+            border: 1.5px solid var(--border);
+            color: var(--muted);
+            border-radius: 2px;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+
+        .btn-remove:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .btn-add {
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            background: none;
+            border: 1.5px dashed var(--border);
+            color: var(--muted);
+            padding: 10px 20px;
+            border-radius: 2px;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.15s;
+        }
+
+        .btn-add:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Options row */
+        .opts-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .opt-block {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .opt-block select,
+        .opt-block input[type="number"] {
+            min-width: 110px;
+            font-size: 13px;
+            padding: 8px 12px;
+        }
+
+        /* Checkboxes */
+        .checks-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .chk-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            user-select: none;
+            padding: 8px 14px;
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            transition: all 0.15s;
+            background: var(--bg);
+        }
+
+        .chk-label:hover {
+            border-color: var(--ink2);
+        }
+
+        .chk-label input[type="checkbox"] { display: none; }
+
+        .chk-label input[type="checkbox"]:checked ~ .chk-box {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .chk-label:has(input:checked) {
+            border-color: var(--accent);
+            background: rgba(192,57,43,0.06);
+        }
+
+        .chk-box {
+            width: 16px;
+            height: 16px;
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            background: var(--paper);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+
+        .chk-box::after {
+            content: '✓';
+            color: white;
+            font-size: 10px;
+            font-weight: 700;
+            display: none;
+        }
+
+        .chk-label input[type="checkbox"]:checked ~ .chk-box::after { display: block; }
+
+        .chk-text {
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            color: var(--ink2);
+            letter-spacing: 1px;
+        }
+
+        /* Action buttons */
+        .btn-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            font-family: 'Space Mono', monospace;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            padding: 13px 28px;
+            border: 2px solid transparent;
+            border-radius: 2px;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-weight: 700;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+            box-shadow: 3px 3px 0 var(--ink);
+        }
+
+        .btn-primary:hover {
+            background: #a93226;
+            transform: translate(-1px, -1px);
+            box-shadow: 4px 4px 0 var(--ink);
+        }
+
+        .btn-primary:active {
+            transform: translate(1px, 1px);
+            box-shadow: 2px 2px 0 var(--ink);
+        }
+
+        .btn-dl {
+            background: var(--accent2);
+            color: white;
+            border-color: var(--accent2);
+            box-shadow: 3px 3px 0 var(--ink);
+        }
+
+        .btn-dl:hover {
+            opacity: 0.9;
+            transform: translate(-1px, -1px);
+            box-shadow: 4px 4px 0 var(--ink);
+        }
+
+        .btn-dl:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: 2px 2px 0 var(--shadow) !important;
+        }
+
+        .btn-ghost {
+            background: none;
+            color: var(--muted);
+            border-color: var(--border);
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--ink);
+            color: var(--ink);
+        }
+
+        /* Stats */
+        .stats-strip {
+            display: flex;
+            gap: 0;
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-bottom: 16px;
+        }
+
+        .stat-cell {
+            flex: 1;
+            padding: 14px 16px;
+            border-right: 1.5px solid var(--border);
+            background: var(--paper);
+        }
+
+        .stat-cell:last-child { border-right: none; }
+
+        .stat-val {
+            font-family: 'Bebas Neue', cursive;
+            font-size: 32px;
+            color: var(--accent);
+            line-height: 1;
+        }
+
+        .stat-key {
+            font-family: 'Space Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        /* Preview */
+        .preview-area {
+            background: var(--ink);
+            border-radius: 2px;
+            padding: 20px;
+            height: 280px;
+            overflow-y: auto;
+            font-family: 'Space Mono', monospace;
+            font-size: 13px;
+            line-height: 2;
+            color: #f5f0e8;
+            position: relative;
+        }
+
+        .preview-area::-webkit-scrollbar { width: 4px; }
+        .preview-area::-webkit-scrollbar-track { background: transparent; }
+        .preview-area::-webkit-scrollbar-thumb { background: #3d3128; border-radius: 2px; }
+
+        .pw-entry {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            padding: 2px 0;
+        }
+
+        .pw-idx {
+            color: #5a4e3a;
+            font-size: 10px;
+            min-width: 36px;
+            text-align: right;
+        }
+
+        .pw-val { color: #f0e6cc; }
+
+        .pw-prefix-part { color: var(--accent); }
+
+        .empty-msg {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #3d3128;
+            gap: 6px;
+            font-size: 12px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .empty-big {
+            font-family: 'Bebas Neue', cursive;
+            font-size: 48px;
+            line-height: 1;
+            color: #2a221a;
+        }
+
+        /* Warn */
+        .warn {
+            background: rgba(230,126,34,0.12);
+            border: 1.5px solid rgba(230,126,34,0.4);
+            border-radius: 2px;
+            padding: 10px 16px;
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            color: var(--accent3);
+            margin-bottom: 14px;
+            display: none;
+        }
+
+        .warn.on { display: block; }
+
+        /* Progress */
+        .prog-bar-wrap {
+            height: 3px;
+            background: var(--border);
+            border-radius: 1px;
+            overflow: hidden;
+            margin-bottom: 14px;
+            display: none;
+        }
+
+        .prog-bar-wrap.on { display: block; }
+
+        .prog-bar-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.15s;
+        }
+
+        /* Example section */
+        .example-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .chip {
+            font-family: 'Space Mono', monospace;
+            font-size: 11px;
+            background: var(--bg);
+            border: 1.5px solid var(--border);
+            border-radius: 2px;
+            padding: 5px 12px;
+            color: var(--ink2);
+            cursor: pointer;
+            transition: all 0.15s;
+            user-select: none;
+        }
+
+        .chip:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(192,57,43,0.05);
+        }
+
+        .chip strong {
+            color: var(--accent);
+        }
+
+        /* More info note */
+        .info-note {
+            background: rgba(44,62,80,0.07);
+            border-left: 3px solid var(--accent2);
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: var(--ink2);
+            line-height: 1.6;
+        }
+
+        footer {
+            margin-top: 48px;
+            border-top: 1px solid var(--border);
+            padding-top: 16px;
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        @media (max-width: 580px) {
+            .logo h1 { font-size: 44px; }
+            header { flex-direction: column; align-items: flex-start; }
+            .stats-strip { flex-direction: column; }
+            .stat-cell { border-right: none; border-bottom: 1.5px solid var(--border); }
+            .stat-cell:last-child { border-bottom: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+
+    <header>
+        <div class="logo">
+            <div class="logo-eyebrow">Smart Password Generator</div>
+            <h1>SMART<span>PASS</span></h1>
+        </div>
+        <div class="header-right">
+            <p>Fixed prefix + ordered segments → all possible combinations</p>
+        </div>
+    </header>
+
+    <!-- Config Panel -->
+    <div class="panel">
+        <div class="sec-title">01 / Fixed Prefix</div>
+
+        <div class="info-note">
+            Set a <strong>fixed prefix</strong> (e.g. <code>1404</code>) that always starts every password.
+            Then add <strong>segments</strong> — the guessed/known parts (e.g. <code>11</code>, <code>28</code>) that get permuted after the prefix.
+        </div>
+
+        <div class="field-group" style="margin-bottom:24px">
+            <div class="field-label">Fixed Prefix</div>
+            <div class="field-desc">This exact string will appear at the START of every generated password</div>
+            <input type="text" id="prefixInput" placeholder="e.g. 1404" value="1404" style="font-size:20px;font-weight:700;letter-spacing:3px;margin-top:6px;" />
+        </div>
+
+        <div class="sec-title">02 / Segments to Permute</div>
+
+        <div class="segment-area">
+            <div class="segment-list" id="segmentList"></div>
+            <button class="btn-add" onclick="addSegment()">+ Add Segment</button>
+        </div>
+
+        <div class="sec-title">03 / Options</div>
+
+        <div class="opts-row">
+            <div class="opt-block">
+                <div class="field-label">Include sub-combos?</div>
+                <select id="subMode">
+                    <option value="all">All lengths (include subsets)</option>
+                    <option value="full">Full length only</option>
+                </select>
+            </div>
+            <div class="opt-block">
+                <div class="field-label">Max passwords</div>
+                <input type="number" id="maxPw" value="50000" min="100" max="500000" style="width:130px;" />
+            </div>
+            <div class="opt-block">
+                <div class="field-label">Preview rows</div>
+                <input type="number" id="previewRows" value="1000" min="50" max="10000" style="width:110px;" />
+            </div>
+        </div>
+
+        <div class="checks-row">
+            <label class="chk-label">
+                <input type="checkbox" id="chkNoJoin" checked>
+                <div class="chk-box"></div>
+                <span class="chk-text">No separator (14041128)</span>
+            </label>
+            <label class="chk-label">
+                <input type="checkbox" id="chkDash">
+                <div class="chk-box"></div>
+                <span class="chk-text">Dash (1404-11-28)</span>
+            </label>
+            <label class="chk-label">
+                <input type="checkbox" id="chkDot">
+                <div class="chk-box"></div>
+                <span class="chk-text">Dot (1404.11.28)</span>
+            </label>
+            <label class="chk-label">
+                <input type="checkbox" id="chkUnderscore">
+                <div class="chk-box"></div>
+                <span class="chk-text">Underscore (1404_11_28)</span>
+            </label>
+            <label class="chk-label">
+                <input type="checkbox" id="chkSuffix">
+                <div class="chk-box"></div>
+                <span class="chk-text">Also try suffix (segments first, then prefix)</span>
+            </label>
+        </div>
+
+        <div class="btn-row">
+            <button class="btn btn-primary" onclick="generate()">⚡ Generate List</button>
+            <button class="btn btn-dl" id="dlBtn" disabled onclick="download()">↓ Download .txt</button>
+            <button class="btn btn-ghost" onclick="clearAll()">✕ Clear</button>
+        </div>
+    </div>
+
+    <!-- Quick Example -->
+    <div class="panel" style="padding:20px 28px;">
+        <div class="sec-title">Quick Examples</div>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:10px;">Click an example to load it instantly:</p>
+        <div class="example-chips">
+            <div class="chip" onclick="loadExample('date')"><strong>1404</strong> + 11 + 28 → date combos</div>
+            <div class="chip" onclick="loadExample('name')"><strong>ali</strong> + 123 + 99 → name+num</div>
+            <div class="chip" onclick="loadExample('year')"><strong>2026</strong> + 02 + 17 → Gregorian date</div>
+            <div class="chip" onclick="loadExample('complex')"><strong>pass</strong> + 1 + 4 + 0 + 4 → 4 segments</div>
+        </div>
+    </div>
+
+    <!-- Output Panel -->
+    <div class="panel">
+        <div class="sec-title">Output</div>
+
+        <div class="warn" id="warnBox"></div>
+        <div class="prog-bar-wrap" id="progWrap">
+            <div class="prog-bar-fill" id="progFill"></div>
+        </div>
+
+        <div class="stats-strip" id="statsStrip" style="display:none">
+            <div class="stat-cell">
+                <div class="stat-val" id="statTotal">0</div>
+                <div class="stat-key">Total Passwords</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-val" id="statSegs">0</div>
+                <div class="stat-key">Segments Used</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-val" id="statSeps">0</div>
+                <div class="stat-key">Separator Modes</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-val" id="statShowing">0</div>
+                <div class="stat-key">Showing</div>
+            </div>
+        </div>
+
+        <div class="preview-area" id="preview">
+            <div class="empty-msg">
+                <div class="empty-big">READY</div>
+                <div>Configure & generate above</div>
+            </div>
+        </div>
+    </div>
+
+    <footer>SmartPass — runs 100% in your browser. No data sent anywhere.</footer>
+</div>
+
+<script>
+    let segments = [];
+    let allPasswords = [];
+    let segCounter = 0;
+
+    // ─── Segment Management ────────────────────────────────────────────────────
+
+    function addSegment(val = '') {
+        segCounter++;
+        const id = segCounter;
+        segments.push({ id, val });
+        renderSegments();
+    }
+
+    function removeSegment(id) {
+        segments = segments.filter(s => s.id !== id);
+        renderSegments();
+    }
+
+    function renderSegments() {
+        const list = document.getElementById('segmentList');
+        list.innerHTML = '';
+        segments.forEach((seg, idx) => {
+            const row = document.createElement('div');
+            row.className = 'segment-row';
+            row.innerHTML = `
+      <div class="segment-num">${idx + 1}</div>
+      <input type="text" value="${seg.val}" placeholder="e.g. 11"
+        style="font-size:17px;font-weight:700;letter-spacing:2px;"
+        oninput="updateSegVal(${seg.id}, this.value)" />
+      <div style="font-family:'Space Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;flex-shrink:0;">
+        Segment ${idx + 1}
+      </div>
+      <button class="btn-remove" onclick="removeSegment(${seg.id})" title="Remove">×</button>
+    `;
+            list.appendChild(row);
+        });
+    }
+
+    function updateSegVal(id, val) {
+        const s = segments.find(s => s.id === id);
+        if (s) s.val = val.trim();
+    }
+
+    // ─── Permutation Engine ────────────────────────────────────────────────────
+
+    function permutations(arr) {
+        if (arr.length === 0) return [[]];
+        if (arr.length === 1) return [[arr[0]]];
+        const result = [];
+        for (let i = 0; i < arr.length; i++) {
+            const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
+            for (const p of permutations(rest)) result.push([arr[i], ...p]);
+        }
+        return result;
+    }
+
+    // All non-empty subsets
+    function subsets(arr) {
+        const result = [];
+        const n = arr.length;
+        for (let mask = 1; mask < (1 << n); mask++) {
+            const subset = [];
+            for (let i = 0; i < n; i++) {
+                if (mask & (1 << i)) subset.push(arr[i]);
+            }
+            result.push(subset);
+        }
+        return result;
+    }
+
+    // ─── Main Generator ────────────────────────────────────────────────────────
+
+    async function generate() {
+        // Collect segments
+        const segs = segments.map(s => s.val).filter(v => v.length > 0);
+        const prefix = document.getElementById('prefixInput').value.trim();
+
+        if (segs.length === 0) {
+            showWarn('Please add at least one segment (e.g. 11, 28).');
+            return;
+        }
+
+        const subMode = document.getElementById('subMode').value; // all | full
+        const maxPw = parseInt(document.getElementById('maxPw').value) || 50000;
+
+        const sepModes = [];
+        if (document.getElementById('chkNoJoin').checked) sepModes.push('');
+        if (document.getElementById('chkDash').checked) sepModes.push('-');
+        if (document.getElementById('chkDot').checked) sepModes.push('.');
+        if (document.getElementById('chkUnderscore').checked) sepModes.push('_');
+        const doSuffix = document.getElementById('chkSuffix').checked;
+
+        if (sepModes.length === 0) {
+            showWarn('Select at least one separator mode.');
+            return;
+        }
+
+        hideWarn();
+        showProg(10);
+        document.getElementById('statsStrip').style.display = 'none';
+        document.getElementById('dlBtn').disabled = true;
+
+        await sleep(20);
+
+        const pwSet = new Set();
+
+        // Decide which groups to permute
+        let groups = [];
+        if (subMode === 'all') {
+            // All non-empty subsets, each fully permuted
+            const subs = subsets(segs);
+            for (const sub of subs) {
+                for (const perm of permutations(sub)) {
+                    groups.push(perm);
+                }
+            }
+        } else {
+            // Only full-length permutations
+            for (const perm of permutations(segs)) {
+                groups.push(perm);
+            }
+        }
+
+        showProg(40);
+        await sleep(20);
+
+        for (const group of groups) {
+            for (const sep of sepModes) {
+                // Prefix + segments
+                if (prefix) {
+                    const combined = prefix + (sep && group.length > 0 ? sep : '') + group.join(sep);
+                    if (!pwSet.has(combined)) pwSet.add(combined);
+                } else {
+                    const combined = group.join(sep);
+                    if (!pwSet.has(combined)) pwSet.add(combined);
+                }
+
+                // Suffix mode: segments + prefix
+                if (doSuffix && prefix) {
+                    const suffixed = group.join(sep) + (sep ? sep : '') + prefix;
+                    if (!pwSet.has(suffixed)) pwSet.add(suffixed);
+                }
+
+                if (pwSet.size >= maxPw) break;
+            }
+            if (pwSet.size >= maxPw) break;
+        }
+
+        allPasswords = [...pwSet];
+        showProg(80);
+        await sleep(20);
+
+        const previewRows = parseInt(document.getElementById('previewRows').value) || 1000;
+        const showing = Math.min(previewRows, allPasswords.length);
+        renderPreview(allPasswords.slice(0, showing), prefix, showing);
+
+        showProg(100);
+        await sleep(200);
+        hideProg();
+
+        document.getElementById('statsStrip').style.display = 'flex';
+        document.getElementById('statTotal').textContent = allPasswords.length.toLocaleString();
+        document.getElementById('statSegs').textContent = segs.length;
+        document.getElementById('statSeps').textContent = sepModes.length + (doSuffix ? '+suffix' : '');
+        document.getElementById('statShowing').textContent = showing.toLocaleString();
+
+        document.getElementById('dlBtn').disabled = false;
+
+        if (allPasswords.length >= maxPw) {
+            showWarn(`Hit max limit of ${maxPw.toLocaleString()} passwords. Increase "Max passwords" to get more.`);
+        }
+    }
+
+    function renderPreview(passwords, prefix, showing) {
+        const area = document.getElementById('preview');
+        area.innerHTML = '';
+        const frag = document.createDocumentFragment();
+
+        passwords.forEach((pw, i) => {
+            const row = document.createElement('div');
+            row.className = 'pw-entry';
+
+            const idx = document.createElement('span');
+            idx.className = 'pw-idx';
+            idx.textContent = (i + 1).toString().padStart(4, '0');
+
+            const val = document.createElement('span');
+            val.className = 'pw-val';
+
+            if (prefix && pw.startsWith(prefix)) {
+                const pre = document.createElement('span');
+                pre.className = 'pw-prefix-part';
+                pre.textContent = prefix;
+                val.appendChild(pre);
+                val.appendChild(document.createTextNode(pw.slice(prefix.length)));
+            } else {
+                val.textContent = pw;
+            }
+
+            row.appendChild(idx);
+            row.appendChild(val);
+            frag.appendChild(row);
+        });
+
+        if (showing < allPasswords.length) {
+            const note = document.createElement('div');
+            note.style.cssText = 'color:#5a4e3a;font-size:10px;padding:8px 0;letter-spacing:2px;text-transform:uppercase;';
+            note.textContent = `… ${(allPasswords.length - showing).toLocaleString()} more — download .txt to see all`;
+            frag.appendChild(note);
+        }
+
+        area.appendChild(frag);
+    }
+
+    // ─── Download ─────────────────────────────────────────────────────────────
+
+    function download() {
+        if (!allPasswords.length) return;
+        const blob = new Blob([allPasswords.join('\n')], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'passwordlist.txt';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // ─── Quick Examples ────────────────────────────────────────────────────────
+
+    function loadExample(type) {
+        segments = [];
+        segCounter = 0;
+
+        const map = {
+            date: { prefix: '1404', segs: ['11', '28'] },
+            name: { prefix: 'ali', segs: ['123', '99'] },
+            year: { prefix: '2026', segs: ['02', '17'] },
+            complex: { prefix: 'pass', segs: ['1', '4', '0', '4'] },
+        };
+
+        const ex = map[type];
+        document.getElementById('prefixInput').value = ex.prefix;
+        ex.segs.forEach(v => { segCounter++; segments.push({ id: segCounter, val: v }); });
+        renderSegments();
+        document.getElementById('chkNoJoin').checked = true;
+        document.getElementById('chkDash').checked = true;
+        document.getElementById('subMode').value = 'all';
+    }
+
+    // ─── Helpers ───────────────────────────────────────────────────────────────
+
+    function clearAll() {
+        document.getElementById('prefixInput').value = '';
+        segments = [];
+        segCounter = 0;
+        renderSegments();
+        allPasswords = [];
+        const area = document.getElementById('preview');
+        area.innerHTML = '<div class="empty-msg"><div class="empty-big">READY</div><div>Configure &amp; generate above</div></div>';
+        document.getElementById('statsStrip').style.display = 'none';
+        document.getElementById('dlBtn').disabled = true;
+        hideWarn(); hideProg();
+    }
+
+    function showWarn(msg) {
+        const w = document.getElementById('warnBox');
+        w.textContent = msg;
+        w.classList.add('on');
+    }
+
+    function hideWarn() {
+        document.getElementById('warnBox').classList.remove('on');
+    }
+
+    function showProg(pct) {
+        document.getElementById('progWrap').classList.add('on');
+        document.getElementById('progFill').style.width = pct + '%';
+    }
+
+    function hideProg() {
+        document.getElementById('progWrap').classList.remove('on');
+        document.getElementById('progFill').style.width = '0%';
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // ─── Init ──────────────────────────────────────────────────────────────────
+
+    // Load default example (1404 + 11 + 28)
+    loadExample('date');
+</script>
+</body>
+</html>
